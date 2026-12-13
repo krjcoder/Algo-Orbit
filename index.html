@@ -1,0 +1,277 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>OmniDS 3D</title>
+<meta name="claude:search" content="A 3D data structure and algorithm visualizer. Pick a structure such as a stack, linked list, AVL tree, graph or octree, run its operations, and step through the animation beside highlighted pseudocode.">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);--bg:#eef1f8;--pn:#fff;--ink:#17203a;--mu:#5b6686;--ac:#4b45d6;--ln:#cfd5e8}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1630;--pn:#172043;--ink:#e8ecff;--mu:#9ba6cf;--ac:#8f8aff;--ln:#2d3965}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1630;--pn:#172043;--ink:#e8ecff;--mu:#9ba6cf;--ac:#8f8aff;--ln:#2d3965}
+*{box-sizing:inherit}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px 'Space Grotesk',system-ui,sans-serif;display:grid;grid-template-columns:200px 1fr 310px}
+nav,aside{background:var(--pn);overflow:auto;padding:12px;min-height:0}
+h1{font-size:19px;margin:0}h2{margin:0 0 6px;font-size:21px}h3{font-size:12px;color:var(--mu);margin:14px 0 4px}
+button,input{font:inherit;color:var(--ink);background:var(--pn);border:1px solid var(--ln);border-radius:6px;padding:6px 10px}
+button{cursor:pointer}:focus-visible{outline:2px solid var(--ac)}
+nav button{display:block;width:100%;text-align:left;border:0;padding:4px 8px}nav button.on{background:var(--ac);color:var(--pn)}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}#st{flex:1;min-height:0;touch-action:none;overflow:hidden}
+.bar{display:flex;gap:6px;padding:8px;align-items:center;flex-wrap:wrap}#msg{padding:8px 12px;min-height:38px;font-weight:600}
+#ops{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}#v{width:100%}
+pre{font:12px/1.7 ui-monospace,monospace;margin:0;white-space:pre-wrap}pre div{padding:0 6px;border-radius:4px}pre .on{background:var(--ac);color:var(--pn)}
+p{margin:4px 0;line-height:1.5}
+@media(max-width:800px){body{display:flex;flex-direction:column;height:auto}nav{max-height:170px}main{height:65vh}}
+nav,aside{border-inline:1px solid var(--ln)}#st{background:radial-gradient(ellipse at center,var(--pn),var(--bg) 75%)}
+#ops button{border-color:var(--ac)}#ops button:hover{background:var(--ac);color:var(--pn)}#an{color:var(--mu)}
+#sc{flex:1;min-width:120px}.key{display:flex;gap:12px;flex-wrap:wrap;padding:0 12px 8px;font-size:12px;color:var(--mu)}.key i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}
+</style></head><body>
+<nav><h1>OmniDS 3D</h1><div id="list"></div></nav>
+<main><div id="msg" aria-live="polite"></div><div id="st"></div>
+<div class="bar"><button id="bk">Step back</button><button id="pl">Pause</button><button id="fw">Step forward</button><label>Speed <input id="sp" type="range" min="1" max="10" value="4"></label><button id="rs">Reset</button><button id="ft">Fit view</button><button id="sn">Sound on</button><input id="sc" type="range" min="0" value="0" aria-label="Timeline"></div><div class="key"><span><i style="background:#4b63d6"></i>Item</span><span><i style="background:#d9822b"></i>Being looked at</span><span><i style="background:#1f9d6b"></i>Success</span><span><i style="background:#d6455d"></i>Removal or error</span><span>Keys: space, ← →</span></div></main>
+<aside><h2 id="nm"></h2><p id="ds"></p><p id="an"></p><p id="bg"></p><h3>Value (leave empty for a random one)</h3><input id="v"><p id="hint"></p><div id="ops"></div><h3>Pseudocode</h3><pre id="code"></pre><p>Drag to orbit, right-drag or two fingers to pan, scroll or pinch to zoom.</p></aside>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),BL='#4b63d6',HI='#d9822b',OK='#1f9d6b',NO='#d6455d';
+let U=0,frames=[],at=0,play=true,last=0,cur,S,code=[];
+const I=v=>({i:'n'+ ++U,v}),rnd=n=>Math.floor(Math.random()*n);
+const N=(i,x,y,z,t,c,o)=>({i,x,y,z,t:String(t),c:c||BL,...o});
+const slot=(x,y,z=0,w=1.2,h=1.2,d=1.2)=>({x,y,z,w,h,d});
+const L=[];
+function add(w,name,ds,bg,hint,init,draw,ops){L.push({w,name,ds,bg,hint,init,draw,ops})}
+/* snapshot: line index, message, highlighted ids */
+function F(line,msg,h=[],c=HI){const d=cur.draw(S);d.n.forEach(n=>{if(h.includes(n.i))n.c=c});frames.push({...d,line,msg,k:c==OK?'ok':c==NO?'no':h.length?'tick':'step',p:+(d.n.find(n=>h.includes(n.i))||{}).t||0})}
+const row=(a,y=0,gap=1.5,cap=a.length)=>a.map((e,k)=>e&&N(e.i,(k-(cap-1)/2)*gap,y,0,e.v)).filter(Boolean);
+const num=v=>isNaN(+v)?v:+v;
+const full=(c,m)=>{if(c)F(0,m,[],NO);return c};
+
+/* 1. Linear */
+const W1='Linear and contiguous';
+add(W1,'Array','Contiguous slots reached directly by index. Inserting or deleting shifts later elements.','Access O(1), search O(n), insert and delete O(n)','Use "value,index" to insert. Delete takes an index.',
+()=>({a:[5,12,7,3].map(I)}),s=>({n:row(s.a,0,1.4,10),b:[...Array(10)].map((_,k)=>slot((k-4.5)*1.4,0))}),{
+Insert:['if size == capacity: overflow|for j from size down to i+1:|  a[j] = a[j-1]|a[i] = value',v=>{const a=S.a;if(full(a.length>=10,'Array is full'))return;let [x,i]=String(v).split(',');i=Math.max(0,Math.min(a.length,i===undefined?a.length:+i||0));a.push(null);for(let j=a.length-1;j>i;j--){a[j]=a[j-1];a[j-1]=null;F(2,'Shift right to index '+j,[a[j].i])}a[i]=I(x);F(3,'Placed at index '+i,[a[i].i],OK)}],
+Delete:['remove a[i]|for j from i to size-2:|  a[j] = a[j+1]',v=>{const a=S.a,i=+v>=0&&+v<a.length?+v|0:0;if(full(!a.length,'Underflow: array is empty'))return;F(0,'Remove index '+i,[a[i].i],NO);a[i]=null;for(let j=i;j<a.length-1;j++){a[j]=a[j+1];a[j+1]=null;F(2,'Shift left to index '+j,[a[j].i])}a.pop();F(2,'Done')}],
+Search:['for i in 0..size-1:|  if a[i] == value: return i|return -1',v=>{for(const[k,e]of S.a.entries()){const hit=e.v==v;F(hit?1:0,(hit?'Found at index ':'Checked index ')+k,[e.i],hit?OK:HI);if(hit)return}F(2,'Not found',[],NO)}]});
+const ring=(k,n,r=4)=>[r*Math.sin(k/n*6.283),r*Math.cos(k/n*6.283)];
+add(W1,'Circular buffer','A fixed ring where head and tail wrap around. A write to a full buffer overwrites the oldest item.','Read and write O(1)','',()=>({a:Array(8).fill(null),h:0,c:0}),
+s=>({n:[...s.a.map((e,k)=>e&&N(e.i,...ring(k,8),0,e.v)).filter(Boolean),N('h',...ring(s.h,8,6),0,'head',OK),N('t',...ring((s.h+s.c)%8,8,5.8),1.3,'tail',NO)],b:[...Array(8)].map((_,k)=>slot(...ring(k,8)))}),{
+Write:['tail = (head + count) % N|buf[tail] = value|if full: head = (head+1) % N',v=>{const t=(S.h+S.c)%8,f=S.c==8;S.a[t]=I(v);F(1,'Write to slot '+t,[S.a[t].i]);if(f){S.h=(S.h+1)%8;F(2,'Buffer was full: oldest item overwritten',['h'])}else S.c++,F(0,'Tail advances')}],
+Read:['if count == 0: underflow|x = buf[head]|head = (head+1) % N',()=>{if(full(!S.c,'Underflow: buffer is empty'))return;const e=S.a[S.h];F(1,'Read '+e.v,[e.i]);S.a[S.h]=null;S.h=(S.h+1)%8;S.c--;F(2,'Head advances')}]});
+add(W1,'Matrix','A 2D grid stored row by row.','Access O(1), search O(rows × cols)','Set takes "value,row,col" (0 to 3).',()=>({a:[...Array(16)].map(()=>I(rnd(90)))}),
+s=>({n:s.a.map((e,k)=>N(e.i,(k%4-1.5)*1.8,(1.5-(k>>2))*1.8,0,e.v))}),{
+Set:['offset = row * cols + col|data[offset] = value',v=>{const[x,r,c]=String(v).split(','),k=((+r||0)&3)*4+((+c||0)&3);F(0,'Offset '+k,[S.a[k].i]);S.a[k].v=x;F(1,'Stored',[S.a[k].i],OK)}],
+Transpose:['for r in rows:|  for c > r:|    swap m[r][c], m[c][r]',()=>{const a=S.a;for(let r=0;r<4;r++)for(let c=r+1;c<4;c++){const p=r*4+c,q=c*4+r;[a[p],a[q]]=[a[q],a[p]];F(2,`Swap (${r},${c}) and (${c},${r})`,[a[p].i,a[q].i])}}]});
+const hs=(v,m,k=31)=>[...String(v)].reduce((h,c)=>(h*k+c.charCodeAt(0))%m,7)%m;
+add(W1,'Hash table','A hash function picks a bucket. Colliding keys chain in the same bucket.','Average O(1), worst O(n)','',()=>({a:[...Array(7)].map(()=>[])}),
+s=>({n:s.a.flatMap((c,k)=>c.map((e,j)=>N(e.i,(k-3)*1.7,-j*1.6,0,e.v))),e:s.a.flatMap(c=>c.slice(1).map((e,j)=>[c[j].i,e.i])),b:s.a.map((_,k)=>slot((k-3)*1.7,0))}),{
+Insert:['b = hash(key) % 7|if bucket not empty: collision|append key to chain',v=>{const k=hs(v,7),c=S.a[k];F(0,v+' hashes to bucket '+k);if(c.length)F(1,'Collision in bucket '+k,c.map(e=>e.i),NO);c.push(I(v));F(2,'Added',[c.at(-1).i],OK)}],
+Search:['b = hash(key) % 7|for item in chain[b]:|  if item == key: found',v=>{for(const e of S.a[hs(v,7)]){if(e.v==v)return F(2,'Found',[e.i],OK);F(1,'Not this one',[e.i])}F(1,'Not found')}],
+Delete:['b = hash(key) % 7|unlink key from chain[b]',v=>{const c=S.a[hs(v,7)],j=c.findIndex(e=>e.v==v);if(full(j<0,'Key not found'))return;F(0,'Found',[c[j].i],NO);c.splice(j,1);F(1,'Unlinked')}]});
+const bits=v=>[31,37,41].map(k=>hs(v,16,k));
+add(W1,'Bloom filter','Bits set by three hashes. It can give false positives but never false negatives.','Add and check O(k)','',()=>({a:Array(16).fill(0)}),
+s=>({n:s.a.map((b,k)=>N('b'+k,(k-7.5)*1.2,0,0,b,b?OK:BL))}),{
+Add:['for each of k hashes:|  bit[h(value)] = 1',v=>{for(const k of bits(v)){S.a[k]=1;F(1,'Set bit '+k,['b'+k])}}],
+Check:['for each of k hashes:|  if bit == 0: definitely absent|return probably present',v=>{for(const k of bits(v)){if(!S.a[k])return F(1,'Definitely not present',['b'+k],NO);F(0,'Bit '+k+' is set',['b'+k])}F(2,'Probably present',bits(v).map(k=>'b'+k))}]});
+
+/* 2. Restricted access */
+const W2='Stacks and queues';
+function seq(name,ds,bg,pos,box,ops,sort){add(W2,name,ds,bg,'',()=>({a:[4,9,2].map(I).sort(sort||(()=>0))}),s=>({n:s.a.map((e,k)=>N(e.i,...pos(k,s.a.length),0,e.v)),b:box}),ops)}
+const push=(front)=>v=>{if(full(S.a.length>=7,'Overflow: capacity is 7'))return;const e=I(v);F(0,'Capacity available');front?S.a.unshift(e):S.a.push(e);F(1,'Added '+v,[e.i],OK)};
+const pop=front=>()=>{const a=S.a;if(full(!a.length,'Underflow: nothing to remove'))return;const e=front?a[0]:a.at(-1);F(1,'Removing '+e.v,[e.i],NO);front?a.shift():a.pop();F(1,'Removed '+e.v)};
+const PU='if full: overflow|place item at this end',PO='if empty: underflow|remove item at this end';
+const belt=(k,n)=>[(k-3)*1.6,0];
+seq('Stack','Last in, first out. Only the top is accessible.','Push, pop, peek O(1)',k=>[0,k*1.4-4],[slot(0,.2,0,2,10,2)],{Push:[PU,push()],Pop:[PO,pop()],Peek:['return a[top]',()=>S.a.length?F(0,'Top is '+S.a.at(-1).v,[S.a.at(-1).i],OK):F(0,'Stack is empty')]});
+seq('Queue','First in, first out. Items join the rear and leave the front (left).','Enqueue and dequeue O(1)',belt,[slot(0,-.9,0,11.5,.3,2)],{Enqueue:[PU,push()],Dequeue:[PO,pop(true)]});
+seq('Deque','A double-ended queue: add or remove at either end.','All end operations O(1)',belt,[slot(0,-.9,0,11.5,.3,2)],{'Push front':[PU,push(true)],'Push back':[PU,push()],'Pop front':[PO,pop(true)],'Pop back':[PO,pop()]});
+const desc=(a,b)=>b.v-a.v;
+seq('Priority queue','A funnel that always releases the highest priority first. Shown as a sorted list.','Sorted list: insert O(n), extract O(1)',k=>[0,4-k*1.4],[slot(0,4,0,4,1.3,2),slot(0,1.2,0,2.8,4,2),slot(0,-2.9,0,1.6,4,1.6)],{
+Insert:['if full: overflow|place by priority',v=>{if(full(S.a.length>=7,'Overflow: capacity is 7'))return;const e=I(+v||0);S.a.push(e);S.a.sort(desc);F(1,'Priority '+e.v+' settles into place',[e.i],OK)}],
+'Extract max':[PO,pop(true)]},desc);
+
+/* 3. Linked lists */
+const W3='Pointers and chains';
+function list(name,ds,dbl,circ){add(W3,name,ds,'Search O(n), insert at known node O(1)','Use "value,position" to insert.',()=>({a:[8,3,6].map(I)}),
+s=>{const a=s.a,n=a.map((e,k)=>N(e.i,(k-(a.length-1)/2)*2.4,e.up?2.5:0,0,e.v,0,{round:1})),E=[];a.slice(1).forEach((e,k)=>{E.push([a[k].i,e.i]);if(dbl)E.push([e.i,a[k].i])});if(circ&&a.length>1)E.push([a.at(-1).i,a[0].i,'',-2.5]);return{n,e:E}},{
+Insert:['node = new Node(value)|walk to position|relink pointers to include node',v=>{const a=S.a;if(full(a.length>=8,'Demo limit of 8 nodes'))return;let[x,p]=String(v).split(',');p=Math.max(0,Math.min(a.length,p===undefined?a.length:+p||0));const e=I(x);e.up=1;a.splice(p,0,e);F(0,'New node allocated',[e.i]);for(let k=0;k<p;k++)F(1,'Walking',[a[k].i]);e.up=0;F(2,'Linked in',[e.i],OK)}],
+Delete:['walk until node.value == value|prev.next = node.next|free node',v=>{const a=S.a;for(const[k,e]of a.entries()){F(0,'Visit '+e.v,[e.i]);if(e.v==v){e.up=1;F(1,'Detached',[e.i],NO);a.splice(k,1);F(2,'Freed');return}}F(0,'Not found')}],
+Search:['node = head|while node: compare, node = node.next',v=>{for(const e of S.a){if(e.v==v)return F(1,'Found',[e.i],OK);F(1,'Not '+v,[e.i])}F(1,'Not found')}]})}
+list('Singly linked list','Each node points to the next one.');
+list('Doubly linked list','Each node points both forward and back.',1);
+list('Circular linked list','The last node points back to the head.',0,1);
+const lv=v=>{const e=I(v);e.l=1;while(e.l<4&&Math.random()<.5)e.l++;return e};
+add(W3,'Skip list','Sorted list with express lanes chosen by coin flips.','Average O(log n)','',()=>({a:[3,7,12,19,25,31].map(lv)}),
+s=>{const n=[],E=[];for(let h=0;h<4;h++){let p='H'+h;n.push(N(p,-9,h*1.6,0,'H',OK));s.a.forEach((e,k)=>{if(e.l>h){const id=e.i+'-'+h;n.push(N(id,-9+(k+1)*2,h*1.6,0,e.v));E.push([p,id]);p=id}})}return{n,e:E}},{
+Search:['start at top level of head|move right while next < value|else drop one level',v=>{skip(v)}],
+Insert:['search for position|flip coins for height|link node on each level',v=>{if(full(S.a.length>=10,'Demo limit of 10'))return;v=+v||0;skip(v);const e=lv(v);S.a.push(e);S.a.sort((a,b)=>a.v-b.v);F(2,'Height '+e.l,[0,1,2,3].map(h=>e.i+'-'+h),OK)}],
+Delete:['start at the top level|move right while next < value|drop down, then unlink on every level',v=>{const e=skip(+v);if(e){S.a.splice(S.a.indexOf(e),1);F(2,'Unlinked')}}]});
+function skip(v){let k=-1;for(let h=3;h>=0;h--){F(2,'Level '+(h+1),[k<0?'H'+h:S.a[k].i+'-'+h]);for(let j=k+1;j<S.a.length;j++){const e=S.a[j];if(e.l<=h)continue;if(e.v>v)break;k=j;F(1,'Move right to '+e.v,[e.i+'-'+h]);if(e.v==v){F(1,'Found '+v,[e.i+'-'+h],OK);return e}}}F(2,v+' is not in the list')}
+
+/* 4. Trees */
+const W4='Trees and heaps';
+/* generic layout: leaves take successive columns, parents centre above */
+function lay(root,kids,put){let x=0;const P=[];(function go(t,d){const c=kids(t),xs=c.map(k=>go(k,d+1)),m=xs.length?(xs[0]+xs.at(-1))/2:x;if(!xs.length)x+=put.w?put.w(t):1;P.push([t,m,d]);return m})(root,0);P.forEach(([t,m,d])=>put(t,(m-(x-1)/2)*1.6,4-d*2.2))}
+const H=t=>t?t.h:0,up=t=>t.h=1+Math.max(H(t.l),H(t.r)),red=t=>t&&t.red;
+function rot(h,a,b){const x=h[b];h[b]=x[a];x[a]=h;x.red=h.red;h.red=1;up(h);up(x);return x}
+const rL=h=>rot(h,'l','r'),rR=h=>rot(h,'r','l');
+function fix(t,type){up(t);const o=t;if(type=='avl'){const bf=H(t.l)-H(t.r);if(bf>1){if(H(t.l.l)<H(t.l.r))t.l=rL(t.l);t=rR(t)}else if(bf<-1){if(H(t.r.r)<H(t.r.l))t.r=rR(t.r);t=rL(t)}}if(type=='rb'){if(red(t.r)&&!red(t.l))t=rL(t);if(red(t.l)&&red(t.l.l))t=rR(t);if(red(t.l)&&red(t.r)){t.red=1;t.l.red=t.r.red=0}}return[t,t!==o]}
+function place(v,type){let o=S,k='r';const path=[];while(o[k]){const t=o[k];F(0,`Compare ${v} with ${t.v}`,[t.i]);if(v==t.v){F(0,'Already in the tree',[t.i]);return}path.push([o,k]);o=t;k=v<t.v?'l':'r'}const e=I(v);e.h=1;e.red=1;o[k]=e;F(1,'Inserted '+v,[e.i],OK);rebalance(path,type)}
+function rebalance(path,type){for(const[o,k]of path.reverse()){const[t,ch]=fix(o[k],type);o[k]=t;if(ch)F(2,'Rotate to rebalance',[t.i])}if(type=='rb'&&S.r){S.r.red=0;F(2,'Root stays black')}}
+function find(v){let t=S.r;while(t){const hit=t.v==v;F(hit?1:0,(hit?'Found ':'Visit ')+t.v,[t.i],hit?OK:HI);if(hit)return;t=v<t.v?t.l:t.r}F(2,'Not found',[],NO)}
+function remove(v,type){let o=S,k='r';const path=[];while(o[k]&&o[k].v!=v){F(0,'Visit '+o[k].v,[o[k].i]);path.push([o,k]);o=o[k];k=v<o.v?'l':'r'}let t=o[k];if(full(!t,'Not found'))return;F(1,'Delete '+v,[t.i],NO);if(t.l&&t.r){path.push([o,k]);o=t;k='r';while(o[k].l){path.push([o,k]);o=o[k];k='l'}t.v=o[k].v;F(1,'Copy successor up',[t.i]);t=o[k]}o[k]=t.l||t.r;F(1,'Node removed');rebalance(path,type)}
+function tree(name,type,ds,bg){add(W4,name,ds,bg,'',()=>{const s={r:null},keep=frames;S=s;cur={draw:()=>({n:[]})};[30,15,45,10,20].forEach(v=>place(v,type));frames=keep;return s},
+s=>{const n=[],E=[];if(s.r)lay(s.r,t=>[t.l,t.r].filter(Boolean),(t,x,y)=>{n.push(N(t.i,x,y,0,t.v,type=='rb'?(t.red?NO:'#222b45'):BL,{round:1}));[t.l,t.r].forEach(c=>c&&E.push([t.i,c.i]))});return{n,e:E}},{
+Insert:['walk down comparing keys|attach new leaf|fix balance on the way up',v=>place(+v||0,type)],
+Search:['compare with node|equal: return node|reached null: not found',v=>find(+v)],
+...(type!='rb'&&{Delete:['find the node|replace with child or successor|fix balance on the way up',v=>remove(+v,type)]}),
+Traverse:['in-order: left subtree|visit node|right subtree',()=>{const out=[];(function go(t){if(!t)return;go(t.l);out.push(t.v);F(1,'In order: '+out.join(', '),[t.i]);go(t.r)})(S.r)}]})}
+tree('Binary search tree','', 'Smaller keys go left, larger go right.','Average O(log n), worst O(n)');
+tree('AVL tree','avl','A BST whose subtree heights differ by at most one.','All operations O(log n)');
+tree('Red-black tree','rb','A left-leaning red-black tree balanced by colors and rotations.','All operations O(log n)');
+add(W4,'B-tree','Order 4: up to three keys per node, all leaves at one depth. Full nodes split on the way down.','Search and insert O(log n)','',()=>({r:{k:[10,20].map(I),c:[]}}),
+s=>{const n=[],E=[],put=(t,x,y)=>{t.k.forEach((e,j)=>n.push(N(e.i,x+(j-(t.k.length-1)/2)*1.1,y,0,e.v)));t.c.forEach(c=>t.k[0]&&c.k[0]&&E.push([t.k[0].i,c.k[0].i]))};put.w=()=>2.4;lay(s.r,t=>t.c,put);return{n,e:E}},{
+Insert:['if node is full: split, push median up|descend into the matching child|insert key in leaf',v=>{v=+v||0;const split=(p,j)=>{const t=p.c[j],r={k:t.k.splice(2),c:t.c.splice(2)},m=t.k.pop();p.k.splice(j,0,m);p.c.splice(j+1,0,r);F(0,'Split node, '+m.v+' moves up',[m.i])};if(S.r.k.length==3){S.r={k:[],c:[S.r]};split(S.r,0)}let t=S.r;while(t.c.length){let j=t.k.filter(e=>e.v<v).length;if(t.c[j].k.length==3){split(t,j);j=t.k.filter(e=>e.v<v).length}t=t.c[j];F(1,'Descend',t.k.map(e=>e.i))}const e=I(v);t.k.push(e);t.k.sort((a,b)=>a.v-b.v);F(2,'Inserted '+v,[e.i],OK)}],
+Search:['scan keys in node|descend into the matching child',v=>{let t=S.r;while(t){F(0,'Scan node',t.k.map(e=>e.i));const e=t.k.find(e=>e.v==v);if(e)return F(0,'Found',[e.i],OK);t=t.c[t.k.filter(e=>e.v<+v).length]}F(1,'Not found')}]});
+const node=ch=>({...I(ch),k:{},end:0});
+const word=(w,make)=>{let t=S.r;F(0,'Start at root',[t.i]);for(const c of String(w).toLowerCase()){if(!t.k[c]){if(!make){F(1,'No branch for '+c,[t.i],NO);return}t.k[c]=node(c)}t=t.k[c];F(1,'Follow '+c,[t.i])}return t};
+add(W4,'Trie','A prefix tree: each edge adds one letter. Green nodes end a word.','Insert and search O(word length)','Enter a word.',()=>{const r=node('·');for(const w of['car','cat','dog']){let t=r;for(const c of w)t=t.k[c]||(t.k[c]=node(c));t.end=1}return{r}},
+s=>{const n=[],E=[];lay(s.r,t=>Object.values(t.k),(t,x,y)=>{n.push(N(t.i,x,y,0,t.v,t.end?OK:BL,{round:1}));Object.values(t.k).forEach(c=>E.push([t.i,c.i]))});return{n,e:E}},{
+Insert:['node = root|follow or create child per letter|mark end of word',v=>{const t=word(v,1);t.end=1;F(2,'Stored '+v,[t.i],OK)}],
+Search:['node = root|follow child per letter|check end-of-word mark',v=>{const t=word(v);if(t)F(2,t.end?'Word found':'Only a prefix',[t.i],t.end?OK:NO)}]});
+const hp=k=>{const l=Math.floor(Math.log2(k+1));return[((k+2-2**l-.5)/2**l-.5)*16,4-l*2.2]};
+add(W4,'Binary heap','A max-heap: every parent is at least as large as its children. Stored in an array.','Insert and extract O(log n), peek O(1)','',()=>({a:[50,30,40,10,20].map(I)}),
+s=>({n:s.a.map((e,k)=>N(e.i,...hp(k),0,e.v,0,{round:1})),e:s.a.slice(1).map((e,k)=>[s.a[k>>1].i,e.i])}),{
+Insert:['append at the end|while larger than parent:|  swap upward',v=>{const a=S.a;if(full(a.length>=15,'Heap is full'))return;const e=I(+v||0);let k=a.push(e)-1;F(0,'Appended',[e.i]);while(k&&a[(k-1)>>1].v<e.v){const p=(k-1)>>1;[a[k],a[p]]=[a[p],a[k]];k=p;F(2,'Bubble up',[e.i])}F(1,'Heap order restored',[e.i],OK)}],
+'Extract max':['take the root|move last item to root|sink down past the larger child',()=>{const a=S.a;if(full(!a.length,'Underflow: heap is empty'))return;F(0,'Max is '+a[0].v,[a[0].i],NO);const e=a.pop();if(!a.length)return F(0,'Heap is empty');a[0]=e;F(1,'Last item moves to root',[e.i]);for(let k=0;;){let c=2*k+1;if(a[c+1]&&a[c+1].v>a[c].v)c++;if(!a[c]||a[c].v<=e.v)break;[a[k],a[c]]=[a[c],a[k]];k=c;F(2,'Sink down',[e.i])}F(2,'Heap order restored')}]});
+
+/* 5. Graphs */
+const W5='Graphs and sets';
+const P=[[-7,0,0],[-3,3,2],[-3,-3,-2],[1,1,-3],[1,-1,3],[4,3,0],[4,-3,1],[7,0,-1]],ED=[[0,1],[0,2],[1,3],[1,4],[2,4],[3,5],[4,6],[5,7],[6,7],[3,6]],ch='ABCDEFGH';
+const dist=(a,b)=>Math.hypot(...P[a].map((x,i)=>x-P[b][i])),W=ED.map(([a,b])=>Math.ceil(dist(a,b))+rnd(5));
+const at_=v=>Math.max(0,ch.indexOf(String(v).trim().toUpperCase()));
+function adj(u,dir){return S.E.flatMap(([a,b,w])=>a==u?[[b,w]]:!dir&&b==u?[[a,w]]:[])}
+function graph(name,ds,bg,dir,wt,ops){add(W5,name,ds,bg,'Start node A to H. Empty means A.',()=>({E:ED.map((e,k)=>[...e,W[k]])}),
+s=>({n:P.map((p,k)=>N('g'+k,...p,ch[k],0,{round:1})),e:s.E.map(([a,b,w])=>['g'+a,'g'+b,wt?w:'',0,dir])}),ops)}
+const walk=(dfs,dir)=>v=>{const todo=[at_(v)],seen=[];while(todo.length){const u=dfs?todo.pop():todo.shift();if(seen.includes(u))continue;seen.push(u);F(1,'Visit order: '+seen.map(i=>ch[i]).join(' '),seen.map(i=>'g'+i));const nx=adj(u,dir).map(x=>x[0]).filter(x=>!seen.includes(x));todo.push(...(dfs?nx.reverse():nx));F(2,(dfs?'Stack: ':'Queue: ')+todo.map(i=>ch[i]).join(' '),['g'+u])}};
+const trav=d=>({BFS:['queue = [start]|take from front, mark visited|enqueue unvisited neighbors',walk(0,d)],DFS:['stack = [start]|pop from top, mark visited|push unvisited neighbors',walk(1,d)]});
+const short=astar=>v=>{const[s,g]=String(v||'').split(','),a=at_(s),goal=g?at_(g):7,d=Array(8).fill(1e9),prev=[],done=[];d[a]=0;for(;;){let u=-1,best=1e9;d.forEach((x,i)=>{const f=x+(astar?dist(i,goal):0);if(!done[i]&&f<best){best=f;u=i}});if(u<0)break;done[u]=1;F(0,`Settle ${ch[u]}, distance ${d[u]}`,['g'+u]);if(u==goal)break;for(const[x,w]of adj(u))if(d[u]+w<d[x]){d[x]=d[u]+w;prev[x]=u;F(2,`Better path to ${ch[x]}: ${d[x]}`,['g'+x])}}if(d[goal]>=1e9)return F(1,'No path to '+ch[goal],[],NO);const p=[];for(let u=goal;u!==undefined;u=prev[u])p.unshift(u);F(3,`Shortest path ${p.map(i=>ch[i]).join(' → ')}, cost ${d[goal]}`,p.map(i=>'g'+i),OK)};
+graph('Undirected graph','Edges work in both directions.','BFS and DFS O(V + E)',0,0,{...trav(0),'Toggle edge':['if edge exists: remove it|else: add it',v=>{const[a,b]=String(v).split(',').map(at_);if(full(a==b,'Enter two nodes, like A,H'))return;const k=S.E.findIndex(e=>e[0]==a&&e[1]==b||e[0]==b&&e[1]==a);k<0?S.E.push([a,b,Math.ceil(dist(a,b))]):S.E.splice(k,1);F(k<0?1:0,k<0?'Edge added':'Edge removed',['g'+a,'g'+b])}]});
+graph('Directed graph','Edges have a direction shown by arrowheads.','BFS and DFS O(V + E)',1,0,trav(1));
+const SC='pick the unsettled node with lowest score|stop at the goal|relax each neighbor|trace the path back';
+graph('Weighted network','Each edge has a cost. Find the cheapest route.','Dijkstra and A* with array scan: O(V² + E)',0,1,{Dijkstra:[SC,short(0)],'A*':[SC,short(1)]});
+graph('Directed acyclic graph','A directed graph with no cycles, so tasks can be ordered.','Topological sort O(V + E)',1,0,{'Topological sort':['count incoming edges|take a node with zero incoming|remove its outgoing edges',()=>{const deg=Array(8).fill(0),out=[];S.E.forEach(e=>deg[e[1]]++);const q=deg.flatMap((d,i)=>d?[]:[i]);while(q.length){const u=q.shift();out.push(u);F(1,'Order: '+out.map(i=>ch[i]).join(' '),out.map(i=>'g'+i));adj(u,1).forEach(([x])=>{if(!--deg[x])q.push(x)})}}]});
+const root=x=>{const path=[];while(S.p[x]!=x){F(0,'Follow parent of '+x,['u'+x]);path.push(x);x=S.p[x]}path.forEach(y=>S.p[y]=x);if(path.length>1)F(1,'Compress path to '+x,path.map(y=>'u'+y));return x};
+add(W5,'Disjoint set','Union-find tracks which items share a group.','Nearly O(1) with path compression and union by size','Union takes "a,b" (0 to 7).',()=>({p:[0,1,2,3,4,5,6,7],z:Array(8).fill(1)}),
+s=>{const n=[],E=[],kids=i=>i<0?s.p.flatMap((p,k)=>p==k?[k]:[]):s.p.flatMap((p,k)=>p==i&&k!=i?[k]:[]);lay(-1,kids,(i,x,y)=>{if(i<0)return;n.push(N('u'+i,x,y,0,i,0,{round:1}));if(s.p[i]!=i)E.push(['u'+i,'u'+s.p[i]])});return{n,e:E}},{
+Union:['ra = find(a), rb = find(b)|compress paths|hang smaller tree under larger',v=>{const[a,b]=String(v).split(',').map(x=>(+x||0)&7);if(full(b===undefined,'Enter two numbers, like 1,2'))return;let p=root(a),q=root(b);if(full(p==q,'Already in the same set'))return;if(S.z[p]<S.z[q])[p,q]=[q,p];S.p[q]=p;S.z[p]+=S.z[q];F(2,`Attach ${q} under ${p}`,['u'+p,'u'+q],OK)}],
+Find:['while parent[x] != x: x = parent[x]|point visited nodes at the root',v=>{const r=root((+v||0)&7);F(0,'Root is '+r,['u'+r],OK)}]});
+
+/* 6. Spatial */
+const W6='Spatial structures';
+const pt=(x,y,z)=>({...I(''),p:[x,y,z]});
+const pts=(dim,n=5)=>[...Array(n)].map(()=>pt(rnd(11)-5,rnd(11)-5,dim>2?rnd(11)-5:0));
+function boxes(type,a){const b=[];if(type=='r'){const g=[];a.forEach(e=>{const area=q=>{const m=mbr(q);return m.w*m.h*m.d};let best=g.slice().sort((x,y)=>area([...x,e])-area(x)-area([...y,e])+area(y))[0];if(!best)g.push(best=[]);best.push(e);if(best.length>3){best.sort((x,y)=>x.p[0]-y.p[0]);g.push(best.splice(2))}});return g.map(mbr)}
+(function go(lo,hi,q,d){const s=hi.map((h,i)=>h-lo[i]);b.push(slot(...lo.map((l,i)=>l+s[i]/2),...s.map(x=>Math.max(x,.05))));if(type=='kd'){if(!q.length)return;const ax=d%3,m=q[0].p[ax],h=[...hi],l=[...lo];h[ax]=l[ax]=m;const r=q.slice(1);go(lo,h,r.filter(e=>e.p[ax]<m),d+1);go(l,hi,r.filter(e=>e.p[ax]>=m),d+1)}else if(q.length>2&&d<3){const dim=type=='oct'?3:2;for(let c=0;c<2**dim;c++){const l=[...lo],h=[...hi];for(let i=0;i<dim;i++){const m=(lo[i]+hi[i])/2;c>>i&1?l[i]=m:h[i]=m}go(l,h,q.filter(e=>e.p.every((x,i)=>i>=dim||(x>=l[i]&&(x<h[i]||h[i]==hi[i])))),d+1)}}})([-6,-6,type=='quad'?0:-6],[6,6,type=='quad'?0:6],a,0);return b}
+function mbr(q){const r=[0,1,2].map(i=>{const x=q.map(e=>e.p[i]),a=Math.min(...x),b=Math.max(...x);return[(a+b)/2,b-a+.8]});return slot(...r.map(x=>x[0]),...r.map(x=>x[1]))}
+function space(name,type,ds,bg){const dim=type=='quad'?2:3;add(W6,name,ds,bg,'Point as "x,y,z" from -5 to 5.',()=>({a:pts(dim)}),
+s=>({n:s.a.map(e=>N(e.i,...e.p,'',0,{round:1,sm:1})),b:boxes(type,s.a)}),{
+Insert:['find the region holding the point|add the point|split or grow regions as needed',v=>{if(full(S.a.length>=30,'Demo limit of 30 points'))return;let p=String(v).split(',').map(Number);if(p.length<2||p.some(isNaN))p=pts(dim,1)[0].p;const e=pt(...[0,1,2].map(i=>i<dim?Math.max(-5,Math.min(5,p[i]||0)):0));S.a.push(e);F(1,'Inserted ('+e.p.slice(0,dim)+')',[e.i],OK)}],
+'Nearest point':['best = none|compare each point (linear scan demo)|return best',v=>{let p=String(v).split(',').map(Number);if(p.some(isNaN))p=[];let best,d=1e9;for(const e of S.a){const x=Math.hypot(...e.p.map((q,i)=>q-(p[i]||0)));F(1,'Distance '+x.toFixed(1),[e.i]);if(x<d){d=x;best=e}}if(best)F(2,'Nearest is ('+best.p.slice(0,dim)+')',[best.i],OK)}]})}
+space('Quadtree','quad','A square splits into four when it holds more than two points.','Average insert O(log n)');
+space('Octree','oct','A cube splits into eight when it holds more than two points.','Average insert O(log n)');
+space('K-D tree','kd','Each point cuts space along x, y, then z in turn.','Average O(log n), worst O(n)');
+space('R-tree','r','Nearby points are grouped in bounding boxes. Simplified to a single level.','Real R-tree search averages O(log n)');
+
+/* extra operations */
+const X=(n,o)=>Object.assign(L.find(x=>x.name==n).ops,o);
+const peek=(end,word)=>['return the item without removing it',()=>{const e=end?S.a.at(-1):S.a[0];e?F(0,word+' is '+e.v,[e.i],OK):F(0,'Empty',[],NO)}];
+const each=(list,word='Visit')=>{const o=[];for(const e of list()){o.push(e.v);F(0,word+': '+o.join(', '),[e.i])}};
+const walkAll=['for each item: visit it',()=>each(()=>S.a.filter(Boolean))];
+X('Array',{Update:['a[i] = value',v=>{const[x,i]=String(v).split(','),e=S.a[+i||0];if(full(!e,'No item at that index'))return;e.v=x;F(0,'Updated',[e.i],OK)}],Traverse:walkAll});
+X('Matrix',{Search:['scan row by row for value',v=>{for(const e of S.a){const hit=e.v==v;F(0,hit?'Found':'Checked '+e.v,[e.i],hit?OK:HI);if(hit)return}F(0,'Not found')}],Traverse:walkAll});
+X('Queue',{'Peek front':peek(0,'Front')});X('Deque',{'Peek front':peek(0,'Front'),'Peek back':peek(1,'Back')});X('Priority queue',{Peek:peek(0,'Max')});X('Binary heap',{Peek:peek(0,'Max'),Traverse:walkAll});
+X('Circular buffer',{Peek:['return buf[head]',()=>{const e=S.a[S.h];e?F(0,'Oldest is '+e.v,[e.i],OK):F(0,'Buffer is empty')}]});
+for(const n of['Singly linked list','Doubly linked list','Circular linked list'])X(n,{Traverse:walkAll,Reverse:['for each node after head:|  relink it to the front',()=>{const a=S.a;for(let k=1;k<a.length;k++){const e=a.splice(k,1)[0];a.unshift(e);F(1,'Move '+e.v+' to the front',[e.i])}}]});
+X('Skip list',{Traverse:['follow level 1 from head',()=>S.a.forEach(e=>F(0,'Visit '+e.v,[e.i+'-0']))]});
+
+for(const n of['Binary search tree','AVL tree','Red-black tree']){const order=k=>()=>{const o=[];(function go(t){if(!t)return;const see=()=>{o.push(t.v);F(0,o.join(', '),[t.i])};k||see();go(t.l);go(t.r);k&&see()})(S.r)};
+X(n,{'Pre-order':['node, left, right',order(0)],'Post-order':['left, right, node',order(1)],'Level order':['visit level by level with a queue',()=>{const q=[S.r].filter(Boolean);each(()=>{for(let j=0;j<q.length;j++)q.push(...[q[j].l,q[j].r].filter(Boolean));return q})}],
+'Min and max':['follow left links for min|follow right links for max',()=>['l','r'].forEach((k,j)=>{let t=S.r;if(!t)return;while(t[k])t=t[k];F(j,(j?'Max ':'Min ')+t.v,[t.i],OK)})]})}
+
+const flip=h=>{h.red^=1;h.l.red^=1;h.r.red^=1},fx=h=>fix(h,'rb')[0];
+const mvL=h=>{flip(h);if(red(h.r.l)){h.r=rR(h.r);h=rL(h);flip(h)}return h},mvR=h=>{flip(h);if(red(h.l.l)){h=rR(h);flip(h)}return h};
+const delMin=h=>{if(!h.l)return null;if(!red(h.l)&&!red(h.l.l))h=mvL(h);h.l=delMin(h.l);return fx(h)};
+const del=(h,v)=>{if(v<h.v){if(!red(h.l)&&!red(h.l.l))h=mvL(h);h.l=del(h.l,v)}else{if(red(h.l))h=rR(h);if(v==h.v&&!h.r)return null;if(!red(h.r)&&!red(h.r.l))h=mvR(h);if(v==h.v){let m=h.r;while(m.l)m=m.l;h.v=m.v;h.r=delMin(h.r)}else h.r=del(h.r,v)}return fx(h)};
+X('Red-black tree',{Delete:['find the key|push red links down while descending|remove, then rebalance upward',v=>{v=+v;let t=S.r;while(t&&t.v!=v){F(0,'Visit '+t.v,[t.i]);t=v<t.v?t.l:t.r}if(full(!t,'Not found'))return;F(1,'Delete '+v,[t.i],NO);if(!red(S.r.l)&&!red(S.r.r))S.r.red=1;S.r=del(S.r,v);if(S.r)S.r.red=0;F(2,'Removed and rebalanced')}]});
+
+const merge=(t,i)=>{const a=t.c[i],b=t.c.splice(i+1,1)[0];a.k.push(...t.k.splice(i,1),...b.k);a.c.push(...b.c);F(1,'Merge two nodes',a.k.map(e=>e.i))};
+const far=(t,d)=>{while(t.c.length)t=t.c[d?t.c.length-1:0];return t.k[d?t.k.length-1:0]};
+function bdel(t,v){let i=t.k.filter(e=>e.v<v).length;const hit=t.k[i]&&t.k[i].v==v;if(!t.c.length){if(hit)t.k.splice(i,1);return hit}
+if(hit){for(const d of[1,0]){const c=t.c[d?i:i+1];if(c.k.length>1){const p=far(c,d);t.k[i]={i:t.k[i].i,v:p.v};F(0,'Replace with neighbor '+p.v,[t.k[i].i]);return bdel(c,p.v)}}merge(t,i);return bdel(t.c[i],v)}
+let c=t.c[i];if(c.k.length<2){const l=t.c[i-1],r=t.c[i+1];if(l&&l.k.length>1){c.k.unshift(t.k[i-1]);t.k[i-1]=l.k.pop();if(l.c.length)c.c.unshift(l.c.pop());F(1,'Borrow from left')}else if(r&&r.k.length>1){c.k.push(t.k[i]);t.k[i]=r.k.shift();if(r.c.length)c.c.push(r.c.shift());F(1,'Borrow from right')}else{if(!r)i--;merge(t,i);c=t.c[i]}}return bdel(c,v)}
+X('B-tree',{Delete:['descend, keeping 2+ keys in each node|borrow or merge when needed|remove the key',v=>{const ok=bdel(S.r,+v);if(!S.r.k.length&&S.r.c.length)S.r=S.r.c[0];F(2,ok?'Deleted '+v:'Not found',[],ok?OK:NO)}],
+Traverse:['in-order across all keys',()=>{const o=[];(function go(t){t.k.forEach((e,j)=>{t.c[j]&&go(t.c[j]);o.push(e)});t.c.length&&go(t.c.at(-1))})(S.r);each(()=>o)}]});
+X('Trie',{'Starts with':['follow the prefix|collect every word below it',v=>{const t=word(v);if(!t)return;const o=[];(function go(n,s){n.end&&o.push(s);for(const c in n.k)go(n.k[c],s+c)})(t,String(v).toLowerCase());F(1,'Words: '+o.join(', '),[t.i],OK)}],
+Delete:['walk to the word|clear end mark|prune unused nodes upward',v=>{let t=S.r;const path=[];for(const c of String(v).toLowerCase()){if(!t.k[c])return F(0,'Word not found',[],NO);path.push([t,c]);t=t.k[c]}if(full(!t.end,'Word not found'))return;t.end=0;F(1,'Unmarked',[t.i]);for(const[p,c]of path.reverse()){const n=p.k[c];if(n.end||Object.keys(n.k).length)break;delete p.k[c];F(2,'Pruned '+c,[p.i])}}]});
+
+const reach=(a,b,seen=new Set())=>a==b||!seen.has(a)&&!!seen.add(a)&&adj(a,1).some(([x])=>reach(x,b,seen));
+for(const[n,dir,dag]of[['Undirected graph',0],['Directed graph',1],['Weighted network',0],['Directed acyclic graph',1,1]])X(n,{'Toggle edge':['if the edge exists: remove it|else: add it',v=>{const[a,b]=String(v).split(',').map(at_);if(full(b===undefined||a==b,'Enter two different nodes, like A,H'))return;const k=S.E.findIndex(e=>e[0]==a&&e[1]==b||!dir&&e[0]==b&&e[1]==a);if(k<0){if(full(dag&&reach(b,a),'Refused: that edge would create a cycle'))return;S.E.push([a,b,Math.ceil(dist(a,b))])}else S.E.splice(k,1);F(k<0?1:0,k<0?'Edge added':'Edge removed',['g'+a,'g'+b])}]});
+X('Disjoint set',{'Connected?':['a = find(a), b = find(b)|same set if roots match',v=>{const[a,b]=String(v).split(',').map(x=>(+x||0)&7),same=root(a)==root(b||0);F(1,same?'Yes, same set':'No, different sets',['u'+a,'u'+(b||0)],same?OK:NO)}]});
+
+const at3=v=>{const p=String(v).split(',').map(Number);return p.some(isNaN)?[]:p};
+const gapTo=(e,p)=>Math.hypot(...e.p.map((q,i)=>q-(p[i]||0)));
+for(const n of['Quadtree','Octree','K-D tree','R-tree'])X(n,{Delete:['find the closest point|remove it and rebuild regions',v=>{const p=at3(v),e=[...S.a].sort((a,b)=>gapTo(a,p)-gapTo(b,p))[0];if(full(!e,'No points left'))return;F(0,'Selected',[e.i],NO);S.a.splice(S.a.indexOf(e),1);F(1,'Removed')}],
+'Range search':['for each point (linear scan demo):|  keep it if distance <= 4',v=>{const p=at3(v),hit=[];for(const e of S.a){if(gapTo(e,p)<=4)hit.push(e.i);F(1,hit.length+' points within 4',[...hit])}}]});
+
+const A={'Array':'Like numbered lockers in a row.','Circular buffer':'Like a revolving sushi belt with fixed seats.','Matrix':'Like seats in a cinema: row and column.','Hash table':'Like filing papers into drawers by a rule.','Bloom filter':'Like a guest list that may say “maybe” but never wrongly says “no”. Items cannot be deleted.','Stack':'Like a pile of plates.','Queue':'Like a line at a ticket counter.','Deque':'Like a line that people can join or leave at both ends.','Priority queue':'Like an emergency room: the most urgent goes first.','Singly linked list':'Like a treasure hunt where each clue points to the next.','Doubly linked list':'Like browser back and forward.','Circular linked list':'Like a playlist on repeat.','Skip list':'Like express and local trains.','Binary search tree':'Like a guessing game of higher or lower.','AVL tree':'A search tree that keeps itself level.','Red-black tree':'A search tree that uses colors to stay balanced.','B-tree':'Like the index of a large library.','Trie':'Like phone keyboard autocomplete.','Binary heap':'Like a tournament where the winner sits on top.','Undirected graph':'Like friendships.','Directed graph':'Like following someone online.','Weighted network':'Like roads with travel times.','Directed acyclic graph':'Like course prerequisites.','Disjoint set':'Like friend groups merging.','Quadtree':'Like zooming into a map only where it is crowded.','Octree':'Like packing a room into smaller boxes.','K-D tree':'Like cutting a cake along a different direction each time.','R-tree':'Like drawing circles around nearby shops.'};
+
+/* 3D */
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(45,1,.1,500),ren=new THREE.WebGLRenderer({antialias:true,alpha:true});
+ren.setPixelRatio(devicePixelRatio);$('st').appendChild(ren.domElement);
+scene.add(new THREE.AmbientLight(0xffffff,.75));const sun=new THREE.DirectionalLight(0xffffff,.45);sun.position.set(4,8,9);scene.add(sun);
+const world=new THREE.Group(),deco=new THREE.Group();scene.add(world,deco);
+const cube=new THREE.BoxGeometry(1,1,1),ball=new THREE.SphereGeometry(.6,24,16),cone=new THREE.ConeGeometry(.17,.45,10),TX={},M=new Map();let links=[];
+function label(t){if(!TX[t]){const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');g.fillStyle='#fff';g.strokeStyle='#111a33';g.lineWidth=8;g.font=`600 ${Math.min(64,180/Math.max(1,t.length))}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.strokeText(t,64,64);g.fillText(t,64,64);TX[t]=new THREE.CanvasTexture(c)}return new THREE.Sprite(new THREE.SpriteMaterial({map:TX[t],depthTest:false}))}
+/* sound: generated in the browser, no audio files */
+let AC,heard,sound=true;try{sound=localStorage.getItem('omnids-sound')!=='off'}catch(e){}
+const wake=()=>{try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state=='suspended')AC.resume()}catch(e){}};
+document.addEventListener('pointerdown',wake,true);document.addEventListener('keydown',wake,true);
+function tone(freq,dur,type='triangle',delay=0,vol=.12){const t=AC.currentTime+delay,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+dur)}
+function sfx(f){if(!sound||!AC)return;if(f.line<0){if(!at&&frames.length>1)tone(520,.06)}else if(f.k=='ok')[523,659,784].forEach((q,i)=>tone(q,.18,'triangle',i*.07));else if(f.k=='no'){tone(180,.22,'sawtooth',0,.06);tone(120,.28,'sawtooth',.09,.06)}else if(f.k=='tick')tone(330*2**((Math.abs(f.p)%24)/12),.13);else tone(260,.08,'sine',0,.08)}
+function show(k){at=Math.max(0,Math.min(frames.length-1,k));const f=frames[at],keep=new Set();if(f!==heard){heard=f;sfx(f)}
+for(const n of f.n){keep.add(n.i);let m=M.get(n.i);if(!m){m=new THREE.Mesh(n.round?ball:cube,new THREE.MeshLambertMaterial());m.position.set(n.x,n.y+3,n.z);if(n.sm)m.scale.setScalar(.5);M.set(n.i,m);world.add(m)}m.material.color.set(n.c);m.userData.to=new THREE.Vector3(n.x,n.y,n.z);if(m.userData.t!==n.t){m.remove(...m.children);if(n.t){const s=label(n.t);s.scale.set(1.7,1.7,1);m.add(s)}m.userData.t=n.t}}
+M.forEach((m,i)=>{if(!keep.has(i)){world.remove(m);M.delete(i)}});
+deco.children.forEach(o=>{o.geometry&&o.geometry!==cone&&o.geometry.dispose()});deco.clear();
+for(const b of f.b||[]){const g=new THREE.BoxGeometry(b.w,b.h,b.d),l=new THREE.LineSegments(new THREE.EdgesGeometry(g),new THREE.LineBasicMaterial({color:0x7d89c9,transparent:true,opacity:.55}));g.dispose();l.position.set(b.x,b.y,b.z);deco.add(l)}
+links=(f.e||[]).map(([a,b,t,bend,dir])=>{const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints([0,1,2].map(()=>new THREE.Vector3())),new THREE.LineBasicMaterial({color:0x7c8cff}));l.frustumCulled=false;const c=dir===0?null:new THREE.Mesh(cone,new THREE.MeshBasicMaterial({color:0x7c8cff}));const s=t!==''&&t!==undefined?label(String(t)):null;deco.add(l,...[c,s].filter(Boolean));return{a,b,l,c,s,bend:bend||0}});
+$('sc').max=frames.length-1;$('sc').value=at;$('msg').textContent=`${f.msg}  (step ${at+1} of ${frames.length})`;[...$('code').children].forEach((d,i)=>d.className=i===f.line?'on':'')}
+let yaw=.3,pit=.2,R=24,T=new THREE.Vector3(),ptr=new Map(),gap=0;
+const el=ren.domElement;el.oncontextmenu=e=>e.preventDefault();
+el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY])};
+el.onpointerup=el.onpointercancel=e=>{ptr.delete(e.pointerId);gap=0};
+el.onpointermove=e=>{const p=ptr.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];ptr.set(e.pointerId,[e.clientX,e.clientY]);const two=ptr.size>1;if(two){const[a,b]=[...ptr.values()],g=Math.hypot(a[0]-b[0],a[1]-b[1]);if(gap)R*=gap/g;gap=g}if(two||e.buttons&2){const k=R/900/(two?2:1);T.addScaledVector(new THREE.Vector3().setFromMatrixColumn(cam.matrix,0),-dx*k).addScaledVector(new THREE.Vector3().setFromMatrixColumn(cam.matrix,1),dy*k)}else{yaw-=dx*.008;pit=Math.max(-1.4,Math.min(1.4,pit+dy*.008))}};
+el.addEventListener('wheel',e=>{e.preventDefault();R=Math.max(6,Math.min(90,R*(1+Math.sign(e.deltaY)*.08)))},{passive:false});
+function loop(t){requestAnimationFrame(loop);const w=$('st').clientWidth,h=$('st').clientHeight;if(el.width!==Math.floor(w*devicePixelRatio)||el.height!==Math.floor(h*devicePixelRatio)){ren.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()}
+if(play&&at<frames.length-1&&t-last>1600/+$('sp').value){last=t;show(at+1)}
+M.forEach(m=>m.position.lerp(m.userData.to,.04+$('sp').value*.015));
+for(const k of links){const A=M.get(k.a),B=M.get(k.b);if(!A||!B)continue;const a=A.position,b=B.position,m=a.clone().add(b).multiplyScalar(.5);m.y+=k.bend;const q=k.l.geometry.attributes.position;[a,m,b].forEach((v,i)=>q.setXYZ(i,v.x,v.y,v.z));q.needsUpdate=true;if(k.c){k.c.position.copy(m).lerp(b,.45);k.c.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),b.clone().sub(m).normalize())}if(k.s){k.s.position.copy(m);k.s.position.y+=.35}}
+const d=R*Math.max(1,1.3/cam.aspect);cam.position.set(T.x+d*Math.sin(yaw)*Math.cos(pit),T.y+d*Math.sin(pit),T.z+d*Math.cos(yaw)*Math.cos(pit));cam.lookAt(T);ren.render(scene,cam)}
+
+/* UI */
+const saved=new Map();
+function open(x,reset){cur=x;if(reset||!saved.has(x)){frames=[];saved.set(x,x.init());cur=x}S=saved.get(x);M.forEach(m=>world.remove(m));M.clear();
+$('nm').textContent=x.name;$('ds').textContent=x.ds;$('an').textContent=A[x.name];try{history.replaceState(null,'','#'+slug(x))}catch(e){}$('bg').textContent=x.bg;$('hint').textContent=x.hint;$('v').value='';$('code').textContent='';
+[...document.querySelectorAll('nav button')].forEach(b=>b.className=b.textContent==x.name?'on':'');
+$('ops').replaceChildren(...Object.entries(x.ops).map(([name,[src,fn]])=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{let v=$('v').value.trim();
+if(!v){const g=x.w==W5||x.w==W6;v=name=='Union'?rnd(8)+','+rnd(8):name=='Toggle edge'?'A,H':x.name=='Trie'?['car','cart','do','dot'][rnd(4)]:g?'':/Delete|Search/.test(name)&&x.name!='Array'?String((S.a&&S.a.length&&x.w!=W1&&S.a[rnd(S.a.length)].v)||(S.r&&S.r.v)||rnd(50)):name=='Delete'?'0':String(rnd(50))}
+if(x.w==W4&&x.name!='Trie'&&isNaN(+v)){$('msg').textContent='Enter a number for this structure';return}
+$('code').replaceChildren(...src.split('|').map(l=>{const d=document.createElement('div');d.textContent=l;return d}));frames=[];F(-1,name+' '+v);fn(v);if(frames.length<2)F(-1,'Nothing to do');F(-1,frames.at(-1).msg);play=true;$('pl').textContent='Pause';last=performance.now();fit();show(0)};return b}));
+frames=[];F(-1,'Choose an operation');show(0);yaw=.3;pit=.2;fit()}
+function fit(){let x=0,y=0;for(const f of frames)for(const n of f.n){x=Math.max(x,Math.abs(n.x));y=Math.max(y,Math.abs(n.y))}T.set(0,0,0);R=Math.max(18,y*2.4+6,x*1.85+5)}
+function slug(x){return x.name.toLowerCase().replace(/[^a-z]+/g,'-')}
+let w='';for(const x of L){if(x.w!=w){const h=document.createElement('h3');h.textContent=w=x.w;$('list').append(h)}const b=document.createElement('button');b.textContent=x.name;b.onclick=()=>open(x);$('list').append(b)}
+$('pl').onclick=()=>{play=!play;if(play&&at==frames.length-1)show(0);$('pl').textContent=play?'Pause':'Play'};
+const step=d=>{play=false;$('pl').textContent='Play';show(at+d)};$('bk').onclick=()=>step(-1);$('fw').onclick=()=>step(1);
+$('rs').onclick=()=>open(cur,true);
+const snd=()=>$('sn').textContent=sound?'Sound on':'Sound off';snd();$('sn').onclick=()=>{sound=!sound;snd();try{localStorage.setItem('omnids-sound',sound?'on':'off')}catch(e){}if(sound&&AC)tone(660,.1)};
+$('ft').onclick=fit;$('sc').oninput=e=>{const k=+e.target.value;step(0);show(k)};
+document.onkeydown=e=>{if(/INPUT|BUTTON/.test(e.target.tagName))return;if(e.key==' '){e.preventDefault();$('pl').click()}if(e.key=='ArrowLeft')step(-1);if(e.key=='ArrowRight')step(1)};
+open(L.find(x=>slug(x)==location.hash.slice(1))||L[0]);requestAnimationFrame(loop);
+</script></body></html>
